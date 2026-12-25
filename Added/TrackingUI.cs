@@ -1,15 +1,20 @@
 ﻿using DinoBonipelago.Archipelago;
 using DinoBonipelago.CopyPastas;
+using DinoMuseum.Crates;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Object = UnityEngine.Object;
 
 namespace DinoBonipelago.Added;
 
 public class TrackingUI : GuiBuilder
 {
     public Window Window;
-    public int Page = 0;
+    public int Page;
+    public int MaxPages;
+    public int MaxCrates;
     public Label[] Labels = new Label[5];
+    public Dictionary<string, GameObject> Bodies = [];
 
     protected override void InitGUI()
     {
@@ -19,6 +24,8 @@ public class TrackingUI : GuiBuilder
         KeyRegistry.TryAddKey(KeyCode.RightArrow, Key.RightArrow, NavNext);
         KeyRegistry.TryAddKey(KeyCode.DownArrow, Key.DownArrow, NavNext);
 
+        MaxCrates = BoneClient.CratePathToCrate.Count;
+        MaxPages = (int)Math.Ceiling(MaxCrates / 5f);
         for (var i = 0; i < Labels.Length; i++)
         {
             var i1 = i;
@@ -26,7 +33,7 @@ public class TrackingUI : GuiBuilder
                 new TextRef(() =>
                     {
                         var crate = 5 * Page + i1 + 1;
-                        return crate > 28 ? "" : $"Crate {crate}";
+                        return crate > MaxCrates ? "" : $"Crate {crate}";
                     }
                 ), 30
             );
@@ -44,21 +51,40 @@ public class TrackingUI : GuiBuilder
         for (var i = 0; i < Labels.Length; i++)
         {
             var crate = 5 * Page + i + 1;
-            Labels[i].SetColor(ItemHandler.CratesUnlocked.Contains($"Crate {crate}") ? Color.green : Color.red);
+            if (crate > MaxCrates) break;
+            var name = $"Crate {crate}";
+
+            if (!Bodies.TryGetValue(name, out var body) || body is null)
+            {
+                Regrab();
+                return;
+            }
+
+            Labels[i].SetColor(
+                body.activeSelf ? (ItemHandler.CratesUnlocked.Contains(name) ? Color.green : Color.red)
+                    : Color.gray
+            );
         }
-        
+
         Window.Render();
+    }
+
+    public void Regrab()
+    {
+        Bodies = Object.FindObjectsByType<CrateBody>().ToDictionary(
+            b => BoneClient.CratePathToCrate[Inspector.GetGameObjectPath(b.gameObject.GetParent())], b => b.gameObject
+        );
     }
 
     public void NavPrev()
     {
         Page--;
-        if (Page < 0) Page = 5;
+        if (Page < 0) Page = MaxPages - 1;
     }
 
     public void NavNext()
     {
         Page++;
-        Page %= 6;
+        Page %= MaxPages;
     }
 }
